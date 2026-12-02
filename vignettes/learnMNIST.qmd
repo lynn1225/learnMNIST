@@ -18,8 +18,38 @@ m1 = glm(y~., data=mydf, family="binomial")
 summary(m1)
 boxplot(split(predict(m1, type="response"), mydf$y))
 ```
+
 ```{r dig}
 par(mfrow=c(4,4), mar=c(3,2,2,2))
 tail(order(predict(m1, type="response")), 16) -> inds
 for (i in 1:16)image(im1 <- matrix(allm$train$images[inds[i],], 28)[,28:1])
+```
+
+```{r}
+# look at how the number of PCs (k) affect the Rand Index and AUC
+
+ks = c(2, 5, 10, 20, 30, 50)
+res = data.frame(k = ks, ARI = NA, AUC = NA)
+
+pca = prcomp_irlba(allm$train$images*1.0, max(ks))
+
+for (j in seq_along(ks)) {
+  pcs = pca$x[, 1:ks[j], drop=FALSE]
+
+  set.seed(1234)
+  cl = kmeans(pcs, 10, nstart=10, iter.max=50)
+  res$ARI[j] = mclust::adjustedRandIndex(cl$cluster, allm$train$labels)
+
+  mydf = data.frame(y = ifelse(allm$train$labels==4, 1, 0), pcs)
+  m = glm(y~., data=mydf, family="binomial")
+  p = predict(m, type="response")
+  # AUC: rank-based (Mann-Whitney) formula (note this code was suggested by GPTLuna)
+  r = rank(p); n1 = sum(mydf$y==1); n0 = sum(mydf$y==0)
+  res$AUC[j] = (sum(r[mydf$y==1]) - n1*(n1+1)/2) / (n1*n0)
+}
+res
+par(mfrow=c(1,2))
+plot(res$k, res$ARI, type="b", xlab="# PCs (k)", ylab="Adjusted Rand Index")
+plot(res$k, res$AUC, type="b", xlab="# PCs (k)", ylab="AUC")
+par(mfrow=c(1,1))
 ```
